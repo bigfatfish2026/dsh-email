@@ -19,12 +19,14 @@
         folders: ['INBOX']
         initialLimit: 30
         # 每 15 分钟自己收一次
-        pollMinutes: 1
+        pollMinutes: 15
         # 新信自己处理，不找她；够格的才开口
         autoHandle: true
         # 命中这些词（主题/摘要）或者这些发件人才叫醒鱼鱼，其余静默入库
         wakeKeywords: ['验证码', '2FA', 'two-factor', '安全', 'security', '账单', '发票', '退款', '支付', '邀请', '合同', '面试', 'deadline', '认证', '密码', '权限']
         wakeSenders: []
+        # 只看收件箱里的信够不够格，已发送是自己的回音
+        wakeFolders: ['INBOX']
         statePath: ~/fatfish/mail/email-handled.state.json
         # 她的私聊 openid：用来从 qqbot 的偏好文件里认出私聊会话
         ownerOpenId: '64532D871A10E466D163FD001524AD83'
