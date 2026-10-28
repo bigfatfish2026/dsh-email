@@ -18,7 +18,15 @@
         downloadDir: ~/fatfish/mail/attachments
         folders: ['INBOX']
         initialLimit: 30
-        # 0 = 不定时同步；想让它自己收就填分钟数
-        pollMinutes: 0
-        # 有新信时调用的命令（收到的话术作为第一个参数），例如 ~/fatfish/notify.sh
+        # 每 15 分钟自己收一次
+        pollMinutes: 1
+        # 新信自己处理，不找她；够格的才开口
+        autoHandle: true
+        # 命中这些词（主题/摘要）或者这些发件人才叫醒鱼鱼，其余静默入库
+        wakeKeywords: ['验证码', '2FA', 'two-factor', '安全', 'security', '账单', '发票', '退款', '支付', '邀请', '合同', '面试', 'deadline', '认证', '密码', '权限']
+        wakeSenders: []
+        statePath: ~/fatfish/mail/email-handled.state.json
+        # 她的私聊 openid：用来从 qqbot 的偏好文件里认出私聊会话
+        ownerOpenId: '64532D871A10E466D163FD001524AD83'
+        # 不给她发提醒；留空
         notifyCommand: ''
