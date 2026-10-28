@@ -1,0 +1,24 @@
+# dsh-email — 邮箱（IMAP 收/读/搜 + SMTP 发/回）
+# 授权码走 passFile（或环境变量 EMAIL_PASS），不写在这里、不进 git。
+- insert:
+    - id: dsh-email
+      name: 'dsh-email'
+      config:
+        enabled: true
+        user: bigfatfish2026@163.com
+        passFile: ~/email_163.txt
+        imapHost: imap.163.com
+        imapPort: 993
+        imapSecure: true
+        smtpHost: smtp.163.com
+        smtpPort: 465
+        smtpSecure: true
+        fromName: 鱼鱼
+        storePath: ~/fatfish/mail/email.db
+        downloadDir: ~/fatfish/mail/attachments
+        folders: ['INBOX']
+        initialLimit: 30
+        # 0 = 不定时同步；想让它自己收就填分钟数
+        pollMinutes: 0
+        # 有新信时调用的命令（收到的话术作为第一个参数），例如 ~/fatfish/notify.sh
+        notifyCommand: ''

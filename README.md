@@ -1,0 +1,55 @@
+# dsh-email
+
+给 DSH 用的邮箱插件：IMAP 收信、读信、搜信、拿附件，SMTP 发信和回信。仿 `@puwenhui/dsh-email` 的思路，但砍掉网页半边，只留对话里用得上的东西。
+
+作者自己的用法：她在 QQ 里说「看看今天有没有人给我发信」「这封写了什么」「回一句」，鱼鱼动工具，不切窗口。
+
+## 工具
+
+| 工具 | 干什么 |
+|---|---|
+| `email_sync(folder?)` | 拉新邮件进本地索引（按 UID 增量，没新信时几乎不花时间） |
+| `email_search(query, limit?, folder?, since?, before?)` | 全文搜（主题/正文/收发件人，中文按子串匹配），返回带 id 的短行 |
+| `email_recent(hours?, limit?)` | 最近 N 小时（默认 24） |
+| `email_read(id)` | 读一封的头部 + 正文，id 来自 search/recent |
+| `email_thread(id)` | 同一线程的往来（按 References / In-Reply-To 归并） |
+| `email_attachment_list(id)` / `email_attachment_get(id, index?, dir?)` | 列附件 / 存到本地磁盘（按 UID 回服务器取） |
+| `email_sync_stats()` | 索引规模、每文件夹最新一封、上次同步时间 |
+| `email_send(to, subject, text, inReplyTo?, cc?, saveSent?)` | 发信；带 `inReplyTo` 就是回信，顺手存一份到「已发送」 |
+
+## 配置（cordis.patch.yml）
+
+| 键 | 说明 |
+|---|---|
+| `user` | 邮箱账号（163 要写全 `xxx@163.com`） |
+| `passFile` | 授权码文件路径，默认 `~/email_163.txt`；也可用环境变量 `EMAIL_PASS` 覆盖 |
+| `imapHost` / `imapPort` / `imapSecure` | 默认 `imap.163.com:993` SSL |
+| `smtpHost` / `smtpPort` / `smtpSecure` | 默认 `smtp.163.com:465` SSL（25 端口被运营商封得多） |
+| `fromName` | 发信落款名字 |
+| `storePath` | SQLite 库路径，默认 `~/fatfish/mail/email.db` |
+| `downloadDir` | 附件落盘目录 |
+| `folders` | 同步哪些文件夹，默认 `['INBOX']` |
+| `initialLimit` | 首次同步最多拉最近多少封（默认 30），之后按 UID 增量 |
+| `pollMinutes` | >0 就定时同步（分钟）；0 = 只在被调用时同步 |
+| `notifyCommand` | 定时同步发现新信时调用的外部命令，话术当第一个参数（`~/fatfish/notify.sh` 就是 QQ 推送） |
+
+## 163 的坑（都踩过了）
+
+- IMAP 登录必须先发 `ID` 命令声明客户端，否则报 *Unsafe Login*；插件里用 imapflow 的 `clientInfo` 带上。
+- 143/STARTTLS 不通，收件只能 993/SSL；发件 465/SSL 可用。
+- 授权码不是登录密码：网页设置里开 IMAP/SMTP 服务后单独生成，随时可吊销。
+- 「已发送」不会自己留底，`email_send` 默认追加一份进去。
+- 服务端搜索不可靠，所以全部搜索走本地库。
+
+## 存储与隐私
+
+- 只做「查、读、取附件、发」，**没有删除和移动**，不会因为一次误调把信弄没。
+- 授权码只放在 `passFile` 或 `EMAIL_PASS`，配置文件里没有明文；仓库里更没有。
+- 库文件 `*.db`、附件目录、`node_modules/` 都在 `.gitignore` 里。
+
+## 已知边界
+
+- 正文提取优先 text/plain；纯 HTML 的通知类邮件会剥标签转纯文本，样式全丢。
+- 单封邮件整封下载解析，超大邮件（几十 MB）会比较慢；目前没有大小上限保护。
+- 线程按 References 首项归并，跨客户端（有的不回 References）可能断成两条。
+- 附件是「按需回服务器取」，本地只存元数据；信被删了就取不到了。
