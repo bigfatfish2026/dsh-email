@@ -33,6 +33,15 @@
 | `pollMinutes` | >0 就定时同步（分钟）；0 = 只在被调用时同步 |
 | `notifyCommand` | 定时同步发现新信时调用的外部命令，话术当第一个参数（`~/fatfish/notify.sh` 就是 QQ 推送） |
 
+## 自动处理（autoHandle）
+
+`pollMinutes > 0` 就定时同步（默认 15 分钟）。新信先静默入库；只有命中 `wakeKeywords`（主题/摘要子串）或 `wakeSenders`（发件人子串）的那些，才会叫醒鱼鱼自己开一轮去读、去回。
+
+- **不会逐封打扰**：没命中的信连提都不提，只在库里躺着等 `email_search`。
+- **忙就攒着**：要处理时如果她的会话正在跑，就把这些 id 记进 `statePath` 的 `pending`，下一轮闲下来再叫，不打断在场的那一轮。
+- **认私聊会话**：读 `qqbot` 的 `~/.dsh-qqbot/model-prefs.json`（`qqbot:<appId>:c2c:<openid>` → 当前会话 id），群会话一律不拿来汇报；`/new` 换了 id 也会跟着变。
+- `email_poll_now(dryRun?)` 手动跑一轮，演练模式下只说结论不叫人，调规则时用这个。
+
 ## 163 的坑（都踩过了）
 
 - IMAP 登录必须先发 `ID` 命令声明客户端，否则报 *Unsafe Login*；插件里用 imapflow 的 `clientInfo` 带上。
