@@ -6,7 +6,7 @@
       config:
         enabled: true
         user: bigfatfish2026@163.com
-        passFile: ~/email_163.txt
+        passFile: ~/.dsh/credentials/email.env
         imapHost: imap.163.com
         imapPort: 993
         imapSecure: true
