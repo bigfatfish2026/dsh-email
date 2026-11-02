@@ -1,12 +1,22 @@
 {
   "name": "dsh-email",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "IMAP/SMTP mail for DSH: sync to a local SQLite FTS5 index, search/read/thread/attach, send and reply",
   "type": "module",
   "main": "lib/index.js",
-  "files": ["lib/**/*", "cordis.patch.yml", "README.md"],
+  "files": [
+    "lib/**/*",
+    "cordis.patch.yml",
+    "README.md"
+  ],
   "license": "MIT",
-  "keywords": ["deepseek-harness", "dsh-plugin", "email", "imap", "smtp"],
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "email",
+    "imap",
+    "smtp"
+  ],
   "dependencies": {
     "imapflow": "^1.0.171",
     "mailparser": "^3.7.1",
@@ -16,5 +26,9 @@
     "@deepseek-ai/schemastery": "*",
     "@deepseek-ai/dsh-tools": "*"
   },
-  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
 }
