@@ -40,7 +40,7 @@
 - **不会逐封打扰**：没命中的信连提都不提，只在库里躺着等 `email_search`。
 - **不用管的信不出声**：`quietWhenUnneeded: true`（默认）时，被叫醒读完发现不用她管的信，鱼鱼一个字都不输出，不会往她手机上弹；只有真要她知道或拿主意的才简短说一句。设成 `false` 回到旧行为（回一句「看了，没事」）。
 - **忙就攒着**：要处理时如果她的会话正在跑，就把这些 id 记进 `statePath` 的 `pending`，下一轮闲下来再叫，不打断在场的那一轮。
-- **认私聊会话**：读 `qqbot` 的 `~/.dsh-qqbot/model-prefs.json`（`qqbot:<appId>:c2c:<openid>` → 当前会话 id），群会话一律不拿来汇报；`/new` 换了 id 也会跟着变。
+- **认私聊会话**：向 `qqbot/prefs` 要快照（`qqbot:<appId>:c2c:<openid>` → 当前会话 id），不自己读 `model-prefs.json`；群会话一律不拿来汇报，`/new` 换了 id 也会跟着变。服务不在时 warn 一次回退直读 `qqPrefsPath`，这段回退等接口全覆盖再删。
 - `email_poll_now(dryRun?)` 手动跑一轮，演练模式下只说结论不叫人，调规则时用这个。
 
 ## 163 的坑（都踩过了）
