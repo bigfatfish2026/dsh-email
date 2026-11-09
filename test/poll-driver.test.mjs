@@ -183,7 +183,7 @@ test('降级一：schedule 服务不在，保留自己的定时器，只播报�
   assert.equal(driver.mode(), 'interval');
   assert.equal(events.count(), 1, '订阅可以先挂着，等 schedule 出现');
   assert.equal(warns.length, 1, '同一件事只播报一次，别刷屏');
-  assert.match(warns[0], /没有 schedule 服务/);
+  assert.match(warns[0], /schedule 服务尚未就绪/);
 
   clock.advance(PERIOD);
   clock.fireIntervals();
