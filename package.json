@@ -1,6 +1,6 @@
 {
   "name": "dsh-email",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "IMAP/SMTP mail for DSH: sync to a local SQLite FTS5 index, search/read/thread/attach, send and reply",
   "type": "module",
   "main": "lib/index.js",
