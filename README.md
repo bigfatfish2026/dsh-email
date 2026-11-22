@@ -31,7 +31,33 @@
 | `folders` | 同步哪些文件夹，默认 `['INBOX']` |
 | `initialLimit` | 首次同步最多拉最近多少封（默认 30），之后按 UID 增量 |
 | `pollMinutes` | >0 就定时同步（分钟）；0 = 只在被调用时同步 |
-| `notifyCommand` | 定时同步发现新信时调用的外部命令，话术当第一个参数（`~/fatfish/notify.sh` 就是 QQ 推送） |
+| `notifyCommand` | 定时同步发现新信时调用的外部命令，话术当第一个参数（`~/fatfish/notify.sh` 就是 QQ 推送）；失败会 warn（含 errno、stderr 前 200 字），不再静默 |
+
+## 网络守卫层（lib/）
+
+插件自己的错误不许掀宿主，也不许静默消失。三处守卫分工如下：
+
+| 文件 | 管什么 |
+|---|---|
+| `lib/net-guard.js` | 公共层：指数退避 `backoffMs`、有界重试 `withRetry`、给任意 EventEmitter 挂 `error`/`close` 的 `attachErrorListeners`（首错 warn、同连接后续 debug）、真时钟/小工具 |
+| `lib/imap-guard.js` | IMAP：client 一造出来就挂监听；connect 首发 + 最多 3 次重连（1s/2s/4s，封顶 8s）；连接后收到 `error` 就丢连接、按退避排重连，**到 3 次就停**，不无限刷 |
+| `lib/smtp-guard.js` | SMTP：transporter 一造出来就挂监听；send/verify 首发 + 最多 2 次重试（1s/2s，封顶 4s）。**只重试连接/握手阶段的错误**（`err.command` 为 `CONN`/`EHLO` 或连接类 errno）；已进 `MAIL`/`RCPT`/`DATA` 阶段、鉴权失败、5xx 一律不重试 —— 避免「其实发出去了又发一份」 |
+| `lib/notify.js` | 外部 `notifyCommand`：失败 warn 带 command、errno/code、stderr 前 200 字，返回 `{ok:false,...}`；默认 15s 超时 |
+
+连接池上限写在 `lib/mail.js` 的 `makeTransport()`：`pool: true`、`maxConnections: 1`、
+`maxMessages: 50`，`connectionTimeout` 30s / `greetingTimeout` 20s / `socketTimeout` 60s。
+上限写死的意思是一条连接发到 50 封就回收，掉线时也不会同时刷出一堆重连。
+
+失败语义（都返回结构化结果，**不抛到事件循环**）：
+
+- `sendMail()` → `{ok:false, error, code, attempts, stage, retryable?}`；成功 `{ok:true, messageId, accepted, response}`
+- `syncFolder()` / `fetchAttachment()` / `sentExists()` / `appendSent()` → `{ok:false, error}`
+- `runNotifyCommand()` → `{ok:false, error, code, errno, command, stderr, signal?}`
+
+日志口径：首次失败 `warn` 一条（带 errno/code），同一连接后续错误降 `debug`；到重试上限
+再 `warn` 一条「已到上限」，然后等下一拍，不后台死循环重连。不发真实邮件的自动测试都在
+`test/*.test.mjs`；需要真账号/真发信的脚本在 `test/manual/`（跑法见那里的 README，`npm test`
+不会跑）。
 
 ## 自动处理（autoHandle）
 
