@@ -32,6 +32,7 @@
 | `initialLimit` | 首次同步最多拉最近多少封（默认 30），之后按 UID 增量 |
 | `pollMinutes` | >0 就定时同步（分钟）；0 = 只在被调用时同步 |
 | `notifyCommand` | 定时同步发现新信时调用的外部命令，话术当第一个参数（`~/fatfish/notify.sh` 就是 QQ 推送）；失败会 warn（含 errno、stderr 前 200 字），不再静默 |
+| `classifier` | 粗筛够格后再问一道分诊（见下「新信分诊」）：`enabled`（默认 `true`）、`mode`（默认 `decision`）、`baseUrl`（默认 `http://127.0.0.1:3425`）、`model`（默认 `gemini-decision-1`）、`timeoutMs`（默认 2500）、`minConfidence`（默认 0.9）、`maxPerWake`（每次最多判几封，默认 5） |
 
 ## 网络守卫层（lib/）
 
@@ -61,13 +62,24 @@
 
 ## 自动处理（autoHandle）
 
-`pollMinutes > 0` 就定时同步（默认 15 分钟）。新信先静默入库；只有命中 `wakeKeywords`（主题/摘要子串）或 `wakeSenders`（发件人子串）的那些，才会叫醒鱼鱼自己开一轮去读、去回。
+`pollMinutes > 0` 就定时同步（默认 15 分钟）。新信先静默入库；只有命中 `wakeKeywords`（主题/摘要子串）或 `wakeSenders`（发件人子串）的那些，才会进下一步；这些里再经一道模型分诊（见下节「新信分诊」），只留真要她知道或拿主意的，其余当营销静音。分诊关掉时退回旧行为：命中的全叫醒。
 
 - **不会逐封打扰**：没命中的信连提都不提，只在库里躺着等 `email_search`。
 - **不用管的信不出声**：`quietWhenUnneeded: true`（默认）时，被叫醒读完发现不用她管的信，鱼鱼一个字都不输出，不会往她手机上弹；只有真要她知道或拿主意的才简短说一句。设成 `false` 回到旧行为（回一句「看了，没事」）。
 - **忙就攒着**：要处理时如果她的会话正在跑，就把这些 id 记进 `statePath` 的 `pending`，下一轮闲下来再叫，不打断在场的那一轮。
+- **通没通写进状态**：每拍结束都往 `statePath` 记 `lastOkAt`（最近一次全成功）、`lastErrorAt` / `lastError`（最近一次失败的时间与原因，200 字以内单行）、`failStreak`（连续失败拍数）；成功即清掉失败字段。老键 `lastPollAt` / `pending` / `lastWakeAt` 原样保留。于是 `pending` 为空时，「没来信」和「连不上」分得开：`email_sync_stats` 会多出一行「同步健康：正常（连得上）…」或「同步失败（连不上）｜连续 N 拍｜…」，重启后也还看得见上一次失败；`pending` 为空时明写一行「攒着待处理：0 封」，不整行消失。
 - **认私聊会话**：向 `qqbot/prefs` 要快照（`qqbot:<appId>:c2c:<openid>` → 当前会话 id），不自己读 `model-prefs.json`；群会话一律不拿来汇报，`/new` 换了 id 也会跟着变。服务不在时 warn 一次回退直读 `qqPrefsPath`，这段回退等接口全覆盖再删。
 - `email_poll_now(dryRun?)` 手动跑一轮，演练模式下只说结论不叫人，调规则时用这个。
+
+## 新信分诊（classifier）
+
+关键词只看得见字面：2026-11-27 那封「网易邮箱账号安全通知」其实是推广「网易邮箱大师」的营销信，正文里「账号安全」「双因素认证」满天飞，`wakeKeywords` 一命一个准，主会话被白叫醒一次。所以粗筛之后再加一道模型分诊：
+
+- 粗筛（`wakeKeywords` / `wakeSenders`）命中的信，连同**发件人 + 主题 + 正文前 800 字**（`snippet` 够长就直接用，不够回库取 `body_text`）送本机 decision 桥 `POST /v1/systemone`（`gemini-decision-1`），一次请求判这一拍最多 5 封，每题一封。
+- 三档：`mute`（营销/模板通知，不打扰，id 从 `pending` 剔掉并记进状态的 `mutedIds`）、`know`（推一句：谁 + 主题 + 为什么值得看）、`decide`（再加一句要她定什么）。
+- **失败不吞信**：超时 / 网络不通 / 非 2xx / 坏 JSON / 单题校验不过，一律按 `know` 推（旧行为），warn 里带 `reason` 和 `ms`。低置信度的 `mute` 也不算数，降成 `know`。
+- 每封一行 `dsh-email: 分诊 id=X tier=Y conf=Z ms=N`，判错了能回看。
+- 关掉：`classifier.enabled: false`（或 `mode` 写成非 `decision`），行为退回到只看关键词。
 
 ## 163 的坑（都踩过了）
 
