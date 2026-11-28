@@ -101,7 +101,10 @@ test('对照：裸 transporter emit(error) 同步抛；守卫挂上后不抛，�
 
   guard.dispose();
   assert.equal(transport.calls.close, 1);
-  assert.throws(() => transport.emit('error', smtpError('after dispose', 'ESOCKET')), /after dispose/);
+  // dispose 摘掉守卫监听之后，旧 transporter 仍可能报尾随 error（连接池收尾）：
+  // 兜底监听接住，不抛——见 11-28 05:09 那次 unhandledRejection。
+  assert.doesNotThrow(() => transport.emit('error', smtpError('after dispose', 'ESOCKET')));
+  assert.equal(logger.count('debug', '尾随的 error'), 1, '兜底监听留一条 debug，别静默吞掉');
 });
 
 test('send 连接阶段 ETIMEDOUT：重试 2 次后返回 ok:false，不抛到事件循环', async () => {
@@ -375,4 +378,75 @@ test('真 nodemailer：服务器打完招呼就断连 → ok:false，进程存�
   } finally {
     await fake.close();
   }
+});
+
+/* ────────────────────────────── 7. 丢弃 transporter 之后的尾随 error（11-28 事故的 SMTP 版） ────────────────────────────── */
+
+/**
+ * 和 IMAP 侧同一个坑：dropTransport 先摘掉守卫的 'error' 监听、再 close()。
+ * nodemailer 的连接池在关闭过程中仍可能 emit('error')；没有监听时 emit 是同步
+ * throw，落在 promise 的 .catch 回调里就成没人接的 rejected promise →
+ * unhandledRejection → 宿主当致命错误退出。
+ */
+
+test('close 期间 transporter 尾随的 error（发生在 promise .catch 里）不再变成 unhandledRejection', async () => {
+  const logger = fakeLogger();
+  const unhandled = [];
+  const onUnhandled = (error) => unhandled.push(error);
+  process.on('unhandledRejection', onUnhandled);
+
+  const transport = new FakeTransporter({});
+  transport.close = function close() {
+    this.calls.close += 1;
+    // nodemailer 的池收尾发生在 close 之后的异步链里，正是这个位置
+    Promise.reject(new Error('pool teardown')).catch(() => {
+      this.emit('error', smtpError('Connection closed', 'ECONNECTION'));
+    });
+  };
+  const guard = createSmtpGuard({
+    factory: () => transport,
+    logger,
+    label: 'SMTP test',
+    retry: FAST,
+    sleep: quietSleep().sleep,
+  });
+
+  const sent = await guard.send({ to: 'a@example.com', subject: 's', text: 't' });
+  assert.equal(sent.ok, true);
+  guard.close();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  process.off('unhandledRejection', onUnhandled);
+
+  assert.deepEqual(unhandled, [], '尾随的 error 不许漏成 unhandledRejection');
+  assert.equal(transport.calls.close, 1);
+  assert.equal(logger.count('debug', '尾随的 error'), 1);
+});
+
+test('transporter 的 close 返回 rejected promise 时也被接住，不漏 unhandledRejection', async () => {
+  const logger = fakeLogger();
+  const unhandled = [];
+  const onUnhandled = (error) => unhandled.push(error);
+  process.on('unhandledRejection', onUnhandled);
+
+  const transport = new FakeTransporter({});
+  transport.close = function close() {
+    this.calls.close += 1;
+    return Promise.reject(new Error('close 内部失败'));
+  };
+  const guard = createSmtpGuard({
+    factory: () => transport,
+    logger,
+    label: 'SMTP test',
+    retry: FAST,
+    sleep: quietSleep().sleep,
+  });
+
+  const sent = await guard.send({ to: 'a@example.com', subject: 's', text: 't' });
+  assert.equal(sent.ok, true);
+  guard.close();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  process.off('unhandledRejection', onUnhandled);
+
+  assert.deepEqual(unhandled, []);
+  assert.equal(logger.count('debug', '关闭 transporter 时出错'), 1);
 });

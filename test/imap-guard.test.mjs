@@ -16,7 +16,9 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import { EventEmitter } from 'node:events';
+import { ImapFlow } from 'imapflow';
 import { attachImapListeners, backoffMs, createImapGuard, DEFAULT_RETRY } from '../lib/imap-guard.js';
 
 /* ────────────────────────────── 测试替身 ────────────────────────────── */
@@ -439,4 +441,171 @@ test('backoffMs：指数增长并封顶 maxDelayMs', () => {
   assert.equal(backoffMs(4, DEFAULT_RETRY), 8000);
   assert.equal(backoffMs(9, DEFAULT_RETRY), 8000, '封顶，不许指数爆表');
   assert.equal(backoffMs(0, DEFAULT_RETRY), 1000, '非法 attempt 按第一次算');
+});
+
+/* ────────────────────────────── 7. 丢弃连接之后的尾随 error（11-28 05:09 事故） ────────────────────────────── */
+
+/**
+ * 事故形态：connectOnce 的 catch 里 dropClient() 先摘掉守卫自己的 'error' 监听、
+ * 再 close()。close() 会把还挂着的命令用 NoConnection 拒掉（imap-flow.js:2683），
+ * imapflow 的 beginSession 随后 emit('error', NoConnection)（imap-flow.js:2020/664）。
+ * EventEmitter 没有监听时 emit 是同步 throw；这个 throw 落在 promise 的 .catch 回调里
+ * 就变成没人接的 rejected promise → unhandledRejection → 宿主当致命错误，整个进程退出。
+ */
+
+function connectionLostError() {
+  const error = new Error('Connection not available');
+  error.code = 'NoConnection';
+  error.rejectedFrom = 'pendingRequest';
+  return error;
+}
+
+test('close 期间尾随的 error（发生在 promise .catch 里）不再变成 unhandledRejection', async () => {
+  const logger = fakeLogger();
+  const unhandled = [];
+  const onUnhandled = (error) => unhandled.push(error);
+  process.on('unhandledRejection', onUnhandled);
+
+  const client = new FakeClient({ connectError: timeoutError() });
+  client.close = function close() {
+    this.calls.close += 1;
+    // imapflow 的 emit 发生在 startSession().catch(...) 里，正是这个位置：
+    // 没有监听时同步 throw，会把 .catch 的返回值变成 rejected promise。
+    Promise.reject(new Error('session failed')).catch(() => {
+      this.emit('error', connectionLostError());
+    });
+  };
+
+  const guard = createImapGuard({
+    factory: () => client,
+    logger,
+    label: 'imap test',
+    retry: { maxRetries: 0, baseDelayMs: 1, maxDelayMs: 1 },
+    sleep: async () => {},
+  });
+
+  let escaped;
+  try {
+    await guard.connect();
+  } catch (error) {
+    escaped = error;
+  }
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  process.off('unhandledRejection', onUnhandled);
+
+  assert.equal(escaped, undefined, 'connect 不许抛');
+  assert.deepEqual(unhandled, [], '尾随的 NoConnection 不许漏成 unhandledRejection');
+  assert.equal(client.calls.close, 1);
+  assert.equal(logger.count('debug', '尾随的 error'), 1, '兜底监听要留一条 debug，别静默吞掉');
+  assert.equal(logger.count('debug', 'NoConnection'), 1);
+
+  guard.dispose();
+});
+
+test('close 返回 rejected promise 时也被接住，不漏 unhandledRejection', async () => {
+  const logger = fakeLogger();
+  const unhandled = [];
+  const onUnhandled = (error) => unhandled.push(error);
+  process.on('unhandledRejection', onUnhandled);
+
+  const client = new FakeClient({ connectError: timeoutError() });
+  client.close = function close() {
+    this.calls.close += 1;
+    return Promise.reject(new Error('close 内部失败'));
+  };
+
+  const guard = createImapGuard({
+    factory: () => client,
+    logger,
+    label: 'imap test',
+    retry: { maxRetries: 0, baseDelayMs: 1, maxDelayMs: 1 },
+    sleep: async () => {},
+  });
+
+  const result = await guard.connect();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  process.off('unhandledRejection', onUnhandled);
+
+  assert.equal(result.ok, false);
+  assert.deepEqual(unhandled, []);
+  assert.equal(logger.count('debug', '关闭旧连接时出错'), 1);
+  guard.dispose();
+});
+
+test('真 imapflow：LOGIN 挂在半路时连接出错，close 引发的 NoConnection 不漏到宿主', async () => {
+  const sockets = [];
+  const server = net.createServer((socket) => {
+    sockets.push(socket);
+    socket.on('error', () => {});
+    socket.write('* OK fake ready\r\n');
+    let buf = '';
+    socket.on('data', (chunk) => {
+      buf += chunk.toString();
+      let index;
+      while ((index = buf.indexOf('\r\n')) >= 0) {
+        const line = buf.slice(0, index);
+        buf = buf.slice(index + 2);
+        const space = line.indexOf(' ');
+        const tag = line.slice(0, space);
+        const command = line.slice(space + 1).toUpperCase();
+        if (command.startsWith('CAPABILITY')) {
+          socket.write(`* CAPABILITY IMAP4rev1\r\n${tag} OK done\r\n`);
+        } else if (command.startsWith('LOGIN')) {
+          // 不回：LOGIN 请求留在 requestTagMap 里，等 close() 用 NoConnection 拒
+        } else if (command.startsWith('LOGOUT')) {
+          socket.write(`* BYE bye\r\n${tag} OK done\r\n`);
+        } else {
+          socket.write(`${tag} OK done\r\n`);
+        }
+      }
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+
+  const logger = fakeLogger();
+  const unhandled = [];
+  const onUnhandled = (error) => unhandled.push(error);
+  process.on('unhandledRejection', onUnhandled);
+
+  const guard = createImapGuard({
+    factory: () =>
+      new ImapFlow({
+        host: '127.0.0.1',
+        port,
+        secure: false,
+        auth: { user: 'u', pass: 'p' },
+        logger: false,
+      }),
+    logger,
+    label: 'imap test',
+    retry: { maxRetries: 0, baseDelayMs: 1, maxDelayMs: 1 },
+    sleep: async () => {},
+  });
+
+  try {
+    const pending = guard.connect();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.ok(guard.client(), '这时 connect 应该还在等 LOGIN 回包');
+    // 事故形态：连接层报错，守卫 onError → dropClient → 摘监听 → close()
+    guard.client().emit('error', timeoutError());
+    const result = await Promise.race([
+      pending,
+      new Promise((resolve) => setTimeout(() => resolve('pending'), 500)),
+    ]);
+    assert.notEqual(result, 'pending', 'connect 必须收敛，不能挂死');
+    assert.equal(result.ok, false);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(
+      unhandled.map((one) => `${one?.code}:${one?.message}`),
+      [],
+      'close 引发的 NoConnection 不许冒到宿主',
+    );
+    assert.ok(logger.count('warn', '连接失败') >= 1, '失败要留 warn');
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+    guard.dispose();
+    for (const socket of sockets) socket.destroy();
+    server.close();
+  }
 });
