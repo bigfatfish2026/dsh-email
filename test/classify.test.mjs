@@ -200,6 +200,8 @@ test('prompt：发件人 + 主题 + 正文截到 800 字，候选就是三档', 
   const question = buildQuestion({ from: '网易 <safe@service.netease.com>', subject: '账号安全通知', text: long });
 
   assert.equal(question.type, 'choice');
+  const lines = question.instructions.split('\n');
+  assert.match(lines[1], /^判断基准日：\d{4}-\d{2}-\d{2}$/, '第二行是当天基准日，YYYY-MM-DD，别写死');
   assert.equal(question.instructions.split('安全')[0].includes('发件人：网易 <safe@service.netease.com>'), true);
   assert.match(question.instructions, /主题：账号安全通知/);
   assert.equal((question.instructions.match(/啊/g) ?? []).length, BODY_CHARS, '正文只送前 800 字');

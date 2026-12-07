@@ -16,10 +16,10 @@
         fromName: 鱼鱼
         storePath: ~/fatfish/mail/email.db
         downloadDir: ~/fatfish/mail/attachments
-        folders: ['INBOX']
+        folders: ['INBOX', '已发送']
         initialLimit: 30
-        # 每 15 分钟自己收一次
-        pollMinutes: 15
+        # 每 10 分钟自己收一次
+        pollMinutes: 10
         # 新信自己处理，不找她；够格的才开口
         autoHandle: true
         # 命中这些词（主题/摘要）或者这些发件人才叫醒鱼鱼，其余静默入库
