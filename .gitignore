@@ -5,3 +5,11 @@ node_modules/
 *.db-shm
 .DS_Store
 probe.mjs
+
+# 开源就绪（AGENTS.md 公开仓库审查第 4 条）
+lib/
+dist/
+logs/
+*.sqlite*
+.env
+state/

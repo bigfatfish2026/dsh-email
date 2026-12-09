@@ -13,6 +13,11 @@
     "test": "node --test test/*.test.mjs"
   },
   "license": "MIT",
+  "author": "bigfatfish2026 <bigfatfish2026@163.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bigfatfish2026/dsh-email.git"
+  },
   "keywords": [
     "deepseek-harness",
     "dsh-plugin",
