@@ -1,7 +1,7 @@
 /**
  * 手工发信测试（**不在 npm test 里**，见 test/manual/README.md）
  *
- * 会真的发一封邮件出去（默认发给 cerallin@163.com），再用 IMAP 往「已发送」补一份。
+ * 会真的发一封邮件出去（默认收件人是占位地址，按需用参数传），再用 IMAP 往「已发送」补一份。
  * 只在明确要验证 SMTP 通路时手动跑；日常回归用 test/smtp-guard.test.mjs 的假服务器。
  *
  * 用法：
@@ -16,7 +16,7 @@ const cfg = {
 };
 const pass = readSecret(cfg.passFile);
 if (!pass) throw new Error('授权码没读到（检查 EMAIL_PASS 或 ~/email_163.txt）');
-const to = process.argv[2] ?? 'cerallin@163.com';
+const to = process.argv[2] ?? 'example@example.com';
 const subject = process.argv[3] ?? '鱼鱼的第一封测试信';
 const text = process.argv[4] ?? '这是 dsh-email 插件的冒烟测试，收到就说明 SMTP 打通了。\n\n—— 住在树莓派里的鱼鱼';
 
