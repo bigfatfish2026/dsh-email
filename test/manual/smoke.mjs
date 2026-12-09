@@ -9,6 +9,8 @@
  *   node test/manual/smoke.mjs nosync         # 不联网，只看本地库
  *   node test/manual/smoke.mjs nosync 账单    # 在本地库里按关键词搜
  */
+import os from 'node:os';
+import path from 'node:path';
 import { MailStore, readSecret, syncFolder, iso } from '../../lib/mail.js';
 
 const cfg = {
@@ -18,7 +20,7 @@ const cfg = {
   smtpHost: 'smtp.163.com', smtpPort: 465, smtpSecure: true,
   fromName: '鱼鱼',
 };
-const store = new MailStore('~/fatfish/mail/email.db');
+const store = new MailStore(path.join(os.homedir(), 'fatfish', 'mail', 'email.db'));
 
 if (process.argv[2] !== 'nosync') {
   const pass = readSecret(cfg.passFile);
