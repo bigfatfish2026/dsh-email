@@ -30,5 +30,6 @@
         statePath: ~/fatfish/mail/email-handled.state.json
         # 她的私聊 openid：用来从 qqbot 的偏好文件里认出私聊会话
         ownerOpenId: '64532D871A10E466D163FD001524AD83'
-        # 不给她发提醒；留空
-        notifyCommand: ''
+        # 通知走 ~/fatfish/notify.sh（QQ 推送）：仅在有 fresh 新信、且分诊后没有够格信时触发；
+        # 有够格信就直接叫醒鱼鱼，不再走这条
+        notifyCommand: /home/julia/fatfish/notify.sh
